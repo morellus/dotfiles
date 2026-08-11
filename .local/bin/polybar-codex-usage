@@ -114,19 +114,34 @@ def daily_budget_used(limit):
         return None
 
     current = float(weekly.get("used_percent") or 0)
+    weekly_reset = weekly.get("resets_at_epoch")
     today = datetime.now().date().isoformat()
+    write_state = False
     try:
         state = json.loads(DAILY_STATE.read_text())
         if state.get("date") != today:
             raise ValueError("new day")
         start = float(state["start_used_percent"])
+        if state.get("weekly_resets_at_epoch") != weekly_reset:
+            start = 0
+            write_state = True
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
         start = current
+        write_state = True
+
+    if write_state:
         DAILY_STATE.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(
             mode="w", dir=DAILY_STATE.parent, delete=False
         ) as state_file:
-            json.dump({"date": today, "start_used_percent": start}, state_file)
+            json.dump(
+                {
+                    "date": today,
+                    "start_used_percent": start,
+                    "weekly_resets_at_epoch": weekly_reset,
+                },
+                state_file,
+            )
             state_file.write("\n")
             temporary_path = state_file.name
         os.replace(temporary_path, DAILY_STATE)
