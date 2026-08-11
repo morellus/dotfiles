@@ -17,10 +17,10 @@ FORECAST_CACHE_SECONDS = 60 * 60
 
 def color(left):
     if left < 10:
-        return "#ff0000"
+        return "#A54242"
     if left < 25:
-        return "#ffff00"
-    return "#00ff00"
+        return "#F0C674"
+    return "#8ABEB7"
 
 
 def until(epoch):
@@ -106,5 +106,5 @@ except Exception:
 limits = data.get("limits") or {}
 codex = limit_text(limits.get("codex") or {}) or "no limits"
 forecast = reset_forecast()
-forecast_text = f" | reset {forecast}%" if forecast is not None else ""
-print(f"🧠 {codex}{forecast_text}")
+forecast_text = f"%{{F#F0C674}}{forecast}%%{{F-}} | " if forecast is not None else ""
+print(f"{forecast_text}🧠 {codex}")
