@@ -131,7 +131,7 @@ def daily_budget_used(limit):
             temporary_path = state_file.name
         os.replace(temporary_path, DAILY_STATE)
 
-    return round(max(0, min(100, (current - start) * 100 / DAILY_WEEKLY_BUDGET)))
+    return round(max(0, (current - start) * 100 / DAILY_WEEKLY_BUDGET))
 
 
 try:
