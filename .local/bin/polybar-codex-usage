@@ -13,12 +13,22 @@ SOURCE = "/home/redbeard/.local/bin/codex-rate-limits-json"
 FORECAST_URL = "https://www.willcodexquotareset.com/api/forecast"
 FORECAST_CACHE = Path.home() / ".cache" / "polybar-codex-reset-forecast.json"
 FORECAST_CACHE_SECONDS = 60 * 60
+DAILY_STATE = Path.home() / ".cache" / "polybar-codex-daily-usage.json"
+DAILY_WEEKLY_BUDGET = 20
 
 
 def color(left):
     if left < 10:
         return "#A54242"
     if left < 25:
+        return "#F0C674"
+    return "#8ABEB7"
+
+
+def daily_color(used):
+    if used >= 100:
+        return "#A54242"
+    if used >= 75:
         return "#F0C674"
     return "#8ABEB7"
 
@@ -94,6 +104,36 @@ def reset_forecast():
         return cached
 
 
+def daily_budget_used(limit):
+    windows = (limit.get("windows") or {}).values()
+    weekly = next(
+        (window for window in windows if window and window.get("window_duration_mins") == 10080),
+        None,
+    )
+    if not weekly:
+        return None
+
+    current = float(weekly.get("used_percent") or 0)
+    today = datetime.now().date().isoformat()
+    try:
+        state = json.loads(DAILY_STATE.read_text())
+        if state.get("date") != today:
+            raise ValueError("new day")
+        start = float(state["start_used_percent"])
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+        start = current
+        DAILY_STATE.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w", dir=DAILY_STATE.parent, delete=False
+        ) as state_file:
+            json.dump({"date": today, "start_used_percent": start}, state_file)
+            state_file.write("\n")
+            temporary_path = state_file.name
+        os.replace(temporary_path, DAILY_STATE)
+
+    return round(max(0, min(100, (current - start) * 100 / DAILY_WEEKLY_BUDGET)))
+
+
 try:
     result = subprocess.run(
         [SOURCE], check=True, capture_output=True, text=True, timeout=25
@@ -104,7 +144,10 @@ except Exception:
     raise SystemExit(0)
 
 limits = data.get("limits") or {}
-codex = limit_text(limits.get("codex") or {}) or "no limits"
+codex_limit = limits.get("codex") or {}
+codex = limit_text(codex_limit) or "no limits"
 forecast = reset_forecast()
 forecast_text = f"%{{F#F0C674}}{forecast}%%{{F-}} | " if forecast is not None else ""
-print(f"{forecast_text}🧠 {codex}")
+daily = daily_budget_used(codex_limit)
+daily_text = f"%{{F{daily_color(daily)}}}{daily}%%{{F-}} | " if daily is not None else ""
+print(f"{forecast_text}{daily_text}🧠 {codex}")
