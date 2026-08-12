@@ -116,37 +116,40 @@ def daily_budget_used(limit):
     current = float(weekly.get("used_percent") or 0)
     weekly_reset = weekly.get("resets_at_epoch")
     today = datetime.now().date().isoformat()
-    write_state = False
     try:
         state = json.loads(DAILY_STATE.read_text())
         if state.get("date") != today:
             raise ValueError("new day")
-        start = float(state["start_used_percent"])
-        if state.get("weekly_resets_at_epoch") != weekly_reset:
-            start = 0
-            write_state = True
+        last = float(state["last_used_percent"])
+        used = float(state["used_weekly_points"])
+        previous_reset = state.get("weekly_resets_at_epoch")
+        if current >= last:
+            used += current - last
+        elif weekly_reset != previous_reset:
+            used += current
+        else:
+            current = last
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
-        start = current
-        write_state = True
+        used = 0
 
-    if write_state:
-        DAILY_STATE.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(
-            mode="w", dir=DAILY_STATE.parent, delete=False
-        ) as state_file:
-            json.dump(
-                {
-                    "date": today,
-                    "start_used_percent": start,
-                    "weekly_resets_at_epoch": weekly_reset,
-                },
-                state_file,
-            )
-            state_file.write("\n")
-            temporary_path = state_file.name
-        os.replace(temporary_path, DAILY_STATE)
+    DAILY_STATE.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode="w", dir=DAILY_STATE.parent, delete=False
+    ) as state_file:
+        json.dump(
+            {
+                "date": today,
+                "last_used_percent": current,
+                "used_weekly_points": used,
+                "weekly_resets_at_epoch": weekly_reset,
+            },
+            state_file,
+        )
+        state_file.write("\n")
+        temporary_path = state_file.name
+    os.replace(temporary_path, DAILY_STATE)
 
-    return round(max(0, (current - start) * 100 / DAILY_WEEKLY_BUDGET))
+    return round(max(0, used * 100 / DAILY_WEEKLY_BUDGET))
 
 
 try:
